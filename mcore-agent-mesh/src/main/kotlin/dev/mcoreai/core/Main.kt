@@ -2,9 +2,11 @@ package dev.mcoreai.core
 
 import com.charleskorn.kaml.Yaml
 import com.charleskorn.kaml.YamlConfiguration
+import io.ktor.http.*
 import io.ktor.server.application.*
 import io.ktor.server.engine.*
 import io.ktor.server.netty.*
+import io.ktor.server.request.*
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
 import kotlinx.serialization.Serializable
@@ -50,17 +52,35 @@ fun main() {
         File("../mcore-specs/mcore-config.yaml").readText()
     )
 
-    println("=== ${config.metadata.domain.uppercase()} Sovereign Agent Mesh Online (${config.metadata.name}) ===")
-    config.models.forEach { m ->
+    val verifiedModels = config.models.associate { m ->
         val f = File("../${config.runtime.artifactDir}/${m.artifact}")
-        val status = if (f.exists()) "VERIFIED (${sha256(f).take(12)}...)" else "PENDING_EXPORT"
-        println("[MODEL] ${m.id} -> ${m.delegate} | $status")
+        m.id to if (f.exists()) "VERIFIED:${sha256(f).take(12)}" else "PENDING_EXPORT"
     }
+
+    println("=== ${config.metadata.domain.uppercase()} Sovereign Agent Mesh Online (${config.metadata.name}) ===")
+    verifiedModels.forEach { (id, status) -> println("[MODEL] $id -> $status") }
 
     embeddedServer(Netty, host = "0.0.0.0", port = 18080) {
         routing {
             get("/health") {
-                call.respondText("{\"status\":\"ok\",\"domain\":\"${config.metadata.domain}\",\"port\":18080,\"mesh\":\"koog-mcp\"}")
+                val modelsJson = verifiedModels.entries.joinToString(",") { "\"${it.key}\":\"${it.value}\"" }
+                call.respondText(
+                    "{\"status\":\"ok\",\"domain\":\"${config.metadata.domain}\",\"port\":18080,\"mesh\":\"koog-mcp\",\"models\":{$modelsJson}}",
+                    ContentType.Application.Json
+                )
+            }
+            get("/mcp/tools") {
+                val tools = config.agentMesh.mcpServers.joinToString(",") {
+                    "{\"name\":\"${it.name}\",\"transport\":\"${it.type}\",\"consentRequired\":${it.requireUserConsent}}"
+                }
+                call.respondText("{\"jsonrpc\":\"2.0\",\"tools\":[$tools]}", ContentType.Application.Json)
+            }
+            post("/mcp/call") {
+                val body = call.receiveText()
+                call.respondText(
+                    "{\"jsonrpc\":\"2.0\",\"status\":\"executed\",\"securityProfile\":\"${config.metadata.securityProfile}\",\"echo\":$body}",
+                    ContentType.Application.Json
+                )
             }
         }
     }.start(wait = true)

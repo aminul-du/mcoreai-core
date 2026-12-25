@@ -1,0 +1,7 @@
+{
+  "artifact": "mcoreai_tts_bn_q8.pte",
+  "locale": "bn-BD",
+  "domain": "mcoreai.dev",
+  "delegate": "XNNPACK",
+  "sha256": "8a55a080647f05d933241b8b339d1b7bf93b0124c0f1fa749e2f4b7db368b9e5"
+}
