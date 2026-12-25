@@ -12,6 +12,7 @@ import io.ktor.server.routing.*
 import kotlinx.serialization.Serializable
 import java.io.File
 import java.security.MessageDigest
+import java.sql.DriverManager
 
 @Serializable
 data class MetadataSpec(val name: String, val domain: String, val securityProfile: String)
@@ -45,6 +46,12 @@ data class SovereignControlPlane(
 fun sha256(file: File): String =
     MessageDigest.getInstance("SHA-256").digest(file.readBytes()).joinToString("") { "%02x".format(it) }
 
+fun getDbConnection() = DriverManager.getConnection(
+    "jdbc:postgresql://postgres:5432/mcoreai_mesh",
+    System.getenv("POSTGRES_USER") ?: "mcoreai_admin",
+    System.getenv("POSTGRES_PASSWORD") ?: "ChangeMeSovereign2026!"
+)
+
 fun main() {
     val yaml = Yaml(configuration = YamlConfiguration(strictMode = false))
     val config = yaml.decodeFromString(
@@ -75,12 +82,28 @@ fun main() {
                 }
                 call.respondText("{\"jsonrpc\":\"2.0\",\"tools\":[$tools]}", ContentType.Application.Json)
             }
-            post("/mcp/call") {
-                val body = call.receiveText()
-                call.respondText(
-                    "{\"jsonrpc\":\"2.0\",\"status\":\"executed\",\"securityProfile\":\"${config.metadata.securityProfile}\",\"echo\":$body}",
-                    ContentType.Application.Json
-                )
+            post("/v1/memory/store") {
+                val content = call.receiveText().ifBlank { "default-agent-event" }
+                getDbConnection().use { conn ->
+                    conn.prepareStatement("INSERT INTO mcoreai_agent_memory (agent_id, content) VALUES (?, ?)").use { ps ->
+                        ps.setString(1, "mcoreai-koog-01")
+                        ps.setString(2, content)
+                        ps.executeUpdate()
+                    }
+                }
+                call.respondText("{\"status\":\"stored\",\"table\":\"mcoreai_agent_memory\"}", ContentType.Application.Json)
+            }
+            get("/v1/memory/list") {
+                val rows = mutableListOf<String>()
+                getDbConnection().use { conn ->
+                    conn.createStatement().use { st ->
+                        val rs = st.executeQuery("SELECT id, agent_id, content FROM mcoreai_agent_memory ORDER BY id DESC LIMIT 10")
+                        while (rs.next()) {
+                            rows.add("{\"id\":${rs.getLong(1)},\"agent\":\"${rs.getString(2)}\",\"content\":\"${rs.getString(3).replace("\"", "\\\"")}\"}")
+                        }
+                    }
+                }
+                call.respondText("{\"memories\":[${rows.joinToString(",")}]}", ContentType.Application.Json)
             }
         }
     }.start(wait = true)
