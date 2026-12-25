@@ -46,6 +46,13 @@ data class SovereignControlPlane(
 fun sha256(file: File): String =
     MessageDigest.getInstance("SHA-256").digest(file.readBytes()).joinToString("") { "%02x".format(it) }
 
+fun deterministicEmbed384(text: String): String {
+    val digest = MessageDigest.getInstance("SHA-256").digest(text.toByteArray())
+    val raw = FloatArray(384) { i -> ((digest[i % digest.size].toInt() and 0xFF) - 128) / 128.0f }
+    val norm = kotlin.math.sqrt(raw.fold(0.0f) { acc, v -> acc + v * v }).coerceAtLeast(1e-6f)
+    return "[" + raw.joinToString(",") { "%.6f".format(it / norm) } + "]"
+}
+
 fun getDbConnection() = DriverManager.getConnection(
     "jdbc:postgresql://postgres:5432/mcoreai_mesh",
     System.getenv("POSTGRES_USER") ?: "mcoreai_admin",
@@ -84,26 +91,32 @@ fun main() {
             }
             post("/v1/memory/store") {
                 val content = call.receiveText().ifBlank { "default-agent-event" }
+                val vec = deterministicEmbed384(content)
                 getDbConnection().use { conn ->
-                    conn.prepareStatement("INSERT INTO mcoreai_agent_memory (agent_id, content) VALUES (?, ?)").use { ps ->
+                    conn.prepareStatement("INSERT INTO mcoreai_agent_memory (agent_id, content, embedding) VALUES (?, ?, ?::vector)").use { ps ->
                         ps.setString(1, "mcoreai-koog-01")
                         ps.setString(2, content)
+                        ps.setString(3, vec)
                         ps.executeUpdate()
                     }
                 }
-                call.respondText("{\"status\":\"stored\",\"table\":\"mcoreai_agent_memory\"}", ContentType.Application.Json)
+                call.respondText("{\"status\":\"stored\",\"dim\":384,\"index\":\"hnsw\"}", ContentType.Application.Json)
             }
-            get("/v1/memory/list") {
-                val rows = mutableListOf<String>()
+            post("/v1/memory/search") {
+                val query = call.receiveText().ifBlank { "sovereign edge" }
+                val vec = deterministicEmbed384(query)
+                val hits = mutableListOf<String>()
                 getDbConnection().use { conn ->
-                    conn.createStatement().use { st ->
-                        val rs = st.executeQuery("SELECT id, agent_id, content FROM mcoreai_agent_memory ORDER BY id DESC LIMIT 10")
+                    conn.prepareStatement("SELECT id, content, 1 - (embedding <=> ?::vector) AS similarity FROM mcoreai_agent_memory WHERE embedding IS NOT NULL ORDER BY embedding <=> ?::vector LIMIT 5").use { ps ->
+                        ps.setString(1, vec)
+                        ps.setString(2, vec)
+                        val rs = ps.executeQuery()
                         while (rs.next()) {
-                            rows.add("{\"id\":${rs.getLong(1)},\"agent\":\"${rs.getString(2)}\",\"content\":\"${rs.getString(3).replace("\"", "\\\"")}\"}")
+                            hits.add("{\"id\":${rs.getLong(1)},\"similarity\":${"%.4f".format(rs.getDouble(3))},\"content\":\"${rs.getString(2).replace("\"", "\\\"")}\"}")
                         }
                     }
                 }
-                call.respondText("{\"memories\":[${rows.joinToString(",")}]}", ContentType.Application.Json)
+                call.respondText("{\"matches\":[${hits.joinToString(",")}]}", ContentType.Application.Json)
             }
         }
     }.start(wait = true)
