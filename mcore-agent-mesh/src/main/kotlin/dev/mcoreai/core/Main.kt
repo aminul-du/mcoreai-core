@@ -47,8 +47,14 @@ fun sha256(file: File): String =
     MessageDigest.getInstance("SHA-256").digest(file.readBytes()).joinToString("") { "%02x".format(it) }
 
 fun deterministicEmbed384(text: String): String {
-    val digest = MessageDigest.getInstance("SHA-256").digest(text.toByteArray())
-    val raw = FloatArray(384) { i -> ((digest[i % digest.size].toInt() and 0xFF) - 128) / 128.0f }
+    val raw = FloatArray(384)
+    val tokens = text.lowercase().split(Regex("\\W+")).filter { it.isNotBlank() }.ifEmpty { listOf("default") }
+    for (tok in tokens) {
+        val d = MessageDigest.getInstance("SHA-256").digest(tok.toByteArray())
+        for (i in 0 until 384) {
+            raw[i] += ((d[i % d.size].toInt() and 0xFF) - 128) / 128.0f
+        }
+    }
     val norm = kotlin.math.sqrt(raw.fold(0.0f) { acc, v -> acc + v * v }).coerceAtLeast(1e-6f)
     return "[" + raw.joinToString(",") { "%.6f".format(it / norm) } + "]"
 }
@@ -76,6 +82,7 @@ fun main() {
 
     embeddedServer(Netty, host = "0.0.0.0", port = 18080) {
         routing {
+            get("/") { call.respondText(File("../apps/web-portal/index.html").readText(), ContentType.Text.Html) }
             get("/health") {
                 val modelsJson = verifiedModels.entries.joinToString(",") { "\"${it.key}\":\"${it.value}\"" }
                 call.respondText(

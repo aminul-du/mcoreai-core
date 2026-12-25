@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>MCOREAI.DEV — Sovereign Edge Control Plane</title>
+  <style>
+    body { font-family: system-ui, sans-serif; background: #0b0f19; color: #e2e8f0; margin: 0; padding: 2rem; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 1.5rem; margin-top: 1.5rem; }
+    .card { background: #131b2e; border: 1px solid #1e293b; border-radius: 10px; padding: 1.25rem; }
+    h1, h2 { margin-top: 0; color: #38bdf8; }
+    .badge { background: #065f46; color: #6ee7b7; padding: 2px 8px; border-radius: 4px; font-size: 0.8rem; font-family: monospace; }
+    input, button { padding: 0.6rem; border-radius: 6px; border: 1px solid #334155; background: #0f172a; color: #f8fafc; }
+    button { background: #0284c7; border: none; cursor: pointer; font-weight: 600; }
+    pre { background: #090d16; padding: 0.75rem; border-radius: 6px; overflow-x: auto; font-size: 0.85rem; }
+  </style>
+</head>
+<body>
+  <h1>MCOREAI.DEV <span class="badge">CIA-STRICT · QUIC HTTP/3</span></h1>
+  <div class="grid">
+    <div class="card">
+      <h2>Verified Edge Models (.pte)</h2>
+      <pre id="health">Loading...</pre>
+    </div>
+    <div class="card">
+      <h2>MCP Agent Mesh Tools</h2>
+      <pre id="tools">Loading...</pre>
+    </div>
+    <div class="card">
+      <h2>Semantic Vector Memory (pgvector HNSW)</h2>
+      <input id="memInput" placeholder="Store or search agent memory..." style="width: 65%;" />
+      <button onclick="storeMem()">Store</button>
+      <button onclick="searchMem()">Search</button>
+      <pre id="memOut">Ready.</pre>
+    </div>
+  </div>
+  <script>
+    async function refresh() {
+      document.getElementById("health").textContent = JSON.stringify(await (await fetch("/health")).json(), null, 2);
+      document.getElementById("tools").textContent = JSON.stringify(await (await fetch("/mcp/tools")).json(), null, 2);
+    }
+    async function storeMem() {
+      const val = document.getElementById("memInput").value;
+      const res = await fetch("/v1/memory/store", { method: "POST", body: val });
+      document.getElementById("memOut").textContent = JSON.stringify(await res.json(), null, 2);
+    }
+    async function searchMem() {
+      const val = document.getElementById("memInput").value;
+      const res = await fetch("/v1/memory/search", { method: "POST", body: val });
+      document.getElementById("memOut").textContent = JSON.stringify(await res.json(), null, 2);
+    }
+    refresh();
+  </script>
+</body>
+</html>
