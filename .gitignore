@@ -1,0 +1,20 @@
+.env
+*.pem
+*.key
+.venv/
+__pycache__/
+*.py[cod]
+.gradle/
+build/
+*.jar
+target/
+cmake-build-*/
+*.so
+*.dylib
+*.dll
+mcore-models/artifacts/*.pte
+mcore-models/artifacts/*.safetensors
+
+# Kotlin Compiler Cache
+.kotlin/
+**/.kotlin/

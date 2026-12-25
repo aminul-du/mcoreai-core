@@ -1,0 +1,43 @@
+apiVersion: control.mcoreai.dev/v1alpha1
+kind: SovereignControlPlane
+metadata:
+  name: mcoreai-edge-mesh-01
+  domain: mcoreai.dev
+  securityProfile: CIA-STRICT
+
+runtime:
+  primaryEngine: executorch
+  fallbackEngine: onnxruntime
+  artifactDir: ./mcore-models/artifacts
+  verifySha256: true
+
+models:
+  - id: mcoreai-embed-v1
+    task: embedding
+    artifact: mcoreai_embed_xnnpack.pte
+    delegate: XNNPACK
+    quantization: INT8
+  - id: mcoreai-tts-bn-v1
+    task: text-to-speech
+    locale: bn-BD
+    artifact: mcoreai_tts_bn_q8.pte
+    delegate: XNNPACK
+
+agentMesh:
+  framework: jetbrains-koog
+  transport: mcp-jsonrpc
+  mcpServers:
+    - name: postgres-pgvector
+      type: stdio
+      permissions: ["read", "vector-search"]
+    - name: qdrant-store
+      type: http-sse
+      endpoint: http://qdrant:6333
+      permissions: ["read", "write"]
+    - name: os-context
+      type: stdio
+      requireUserConsent: true
+
+telemetry:
+  otlpGrpcEndpoint: http://otel-collector:4317
+  natsJetstreamUrl: nats://nats:4222

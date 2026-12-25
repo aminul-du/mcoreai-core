@@ -1,0 +1,84 @@
+networks:
+  mcoreai_net:
+    driver: bridge
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg17
+    container_name: mcoreai-postgres
+    restart: unless-stopped
+    networks: [mcoreai_net]
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-mcoreai_admin}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-ChangeMeSovereign2026!}
+      POSTGRES_DB: ${POSTGRES_DB:-mcoreai_mesh}
+    ports: ["127.0.0.1:5432:5432"]
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ../postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+
+  qdrant:
+    image: qdrant/qdrant:latest
+    container_name: mcoreai-qdrant
+    restart: unless-stopped
+    networks: [mcoreai_net]
+    ports: ["127.0.0.1:6333:6333"]
+    volumes: [qdrant_data:/qdrant/storage]
+
+  nats:
+    image: nats:2.10-alpine
+    container_name: mcoreai-nats
+    restart: unless-stopped
+    networks: [mcoreai_net]
+    command: ["-js", "-sd", "/data", "-m", "8222"]
+    ports: ["127.0.0.1:4222:4222"]
+    volumes: [nats_data:/data]
+
+  otel-collector:
+    image: otel/opentelemetry-collector:latest
+    container_name: mcoreai-otel
+    restart: unless-stopped
+    networks: [mcoreai_net]
+    volumes:
+      - ../observability/otel-collector.yaml:/etc/otelcol/config.yaml:ro
+    ports: ["127.0.0.1:4317:4317"]
+
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: mcoreai-prometheus
+    restart: unless-stopped
+    networks: [mcoreai_net]
+    volumes:
+      - ../observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports: ["127.0.0.1:9090:9090"]
+
+  agent-mesh:
+    image: gradle:8.12-jdk21-alpine
+    container_name: mcoreai-agent-mesh
+    restart: unless-stopped
+    networks: [mcoreai_net]
+    working_dir: /workspace/mcore-agent-mesh
+    ports: ["127.0.0.1:18080:18080"]
+    volumes:
+      - ../../:/workspace
+      - gradle_cache:/home/gradle/.gradle
+    command: gradle run --no-daemon
+    depends_on:
+      - postgres
+      - qdrant
+      - nats
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    container_name: mcoreai-cf-tunnel
+    restart: unless-stopped
+    networks: [mcoreai_net]
+    command: tunnel --no-autoupdate --protocol quic --url http://mcoreai-agent-mesh:18080
+    depends_on:
+      - agent-mesh
+
+volumes:
+  pgdata:
+  qdrant_data:
+  nats_data:
+  gradle_cache:
