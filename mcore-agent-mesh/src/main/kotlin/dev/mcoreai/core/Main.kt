@@ -125,6 +125,22 @@ fun main() {
                 }
                 call.respondText("{\"matches\":[${hits.joinToString(",")}]}", ContentType.Application.Json)
             }
+
+            post("/v1/agent/chat") {
+                val prompt = call.receiveText().ifBlank { "status report" }
+                val vecJson = "[" + embed384(prompt).joinToString(",") { "%.6f".format(it) } + "]"
+                val contextHits = mutableListOf<String>()
+                getDbConnection().use { c ->
+                    c.prepareStatement("SELECT content FROM mcoreai_agent_memory WHERE embedding IS NOT NULL ORDER BY embedding <=> ?::vector LIMIT 3").use { ps ->
+                        ps.setString(1, vecJson)
+                        val rs = ps.executeQuery()
+                        while (rs.next()) contextHits.add(rs.getString(1).replace("\"", "\\\""))
+                    }
+                }
+                val ctxJoined = contextHits.joinToString(" | ")
+                nats?.publish("mcoreai.events.agent", "{\"event\":\"chat\",\"ctxCount\":${contextHits.size}}".toByteArray(StandardCharsets.UTF_8))
+                call.respondText("{\"agent\":\"mcoreai-koog-01\",\"domain\":\"${config.metadata.domain}\",\"prompt\":\"${prompt.replace("\"", "\\\"")}\",\"retrievedContext\":\"$ctxJoined\",\"mcpToolsActive\":${config.agentMesh.mcpServers.size}}", ContentType.Application.Json)
+            }
         }
     }.start(wait = true)
 }
