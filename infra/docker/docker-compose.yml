@@ -55,6 +55,9 @@ services:
   agent-mesh:
     image: gradle:8.12-jdk21-alpine
     container_name: mcoreai-agent-mesh
+    user: "1001:1001"
+    environment:
+      GRADLE_USER_HOME: /home/gradle/.gradle
     restart: unless-stopped
     networks: [mcoreai_net]
     working_dir: /workspace/mcore-agent-mesh
