@@ -1,6 +1,12 @@
 global:
   scrape_interval: 15s
+
 scrape_configs:
   - job_name: 'mcoreai-otel'
     static_configs:
       - targets: ['otel-collector:8889']
+
+  - job_name: 'mcoreai-agent-mesh'
+    metrics_path: '/metrics'
+    static_configs:
+      - targets: ['mcoreai-agent-mesh:18080']
