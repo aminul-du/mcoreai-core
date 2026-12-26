@@ -53,18 +53,18 @@ services:
     ports: ["127.0.0.1:9090:9090"]
 
   agent-mesh:
-    image: gradle:8.12-jdk21-alpine
+    image: gradle:8.12-jdk21
     container_name: mcoreai-agent-mesh
     user: "1001:1001"
     environment:
-      GRADLE_USER_HOME: /home/gradle/.gradle
+      GRADLE_USER_HOME: /tmp/.gradle
     restart: unless-stopped
     networks: [mcoreai_net]
     working_dir: /workspace/mcore-agent-mesh
     ports: ["127.0.0.1:18080:18080"]
     volumes:
       - ../../:/workspace
-      - gradle_cache:/home/gradle/.gradle
+      - gradle_cache:/tmp/.gradle
     command: gradle run --no-daemon
     depends_on:
       - postgres

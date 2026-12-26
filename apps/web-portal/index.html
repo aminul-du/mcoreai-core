@@ -2,52 +2,112 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <title>MCOREAI.DEV = Sovereign Edge Control Plane</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MCOREAI.DEV — Sovereign Edge Control Plane</title>
   <style>
-    body { font-family: system-ui, sans-serif; background: #0b0f19; color: #e2e8f0; margin: 0; padding: 2rem; }
-    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 1.5rem; margin-top: 1.5rem; }
-    .card { background: #131b2e; border: 1px solid #1e29b; border-radius: 10px; padding: 1.25rem; }
+    body { font-family: system-ui, -apple-system, sans-serif; background: #0b0f19; color: #e2e8f0; margin: 0; padding: 2rem; }
+    .header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 1rem; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 1.5rem; margin-top: 1.5rem; }
+    .card { background: #131b2e; border: 1px solid #1e293b; border-radius: 10px; padding: 1.25rem; display: flex; flex-direction: column; }
+    .card.wide { grid-column: 1 / -1; }
     h1, h2 { margin-top: 0; color: #38bdf8; }
-    .badge { background: #065f46; color: #6ee7b7; padding: 2px 8px; border-radius: 4px; font-size: 0.8rem; font-family: monospace; }
-    input, button { padding: 0.6rem; border-radius: 6px; border: 1px solid #334155; background: #0f172a; color: #f8fafc; }
-    button { background: #0284c7; border: none; cursor: pointer; font-weight: 600; }
-    pre { background: #090d16; padding: 0.75rem; border-radius: 6px; overflow-x: auto; font-size: 0.85rem; }
+    .badge { background: #065f46; color: #6ee7b7; padding: 3px 10px; border-radius: 4px; font-size: 0.8rem; font-family: monospace; }
+    .row { display: flex; gap: 0.5rem; margin-bottom: 0.75rem; }
+    input { flex: 1; padding: 0.65rem; border-radius: 6px; border: 1px solid #334155; background: #0f172a; color: #f8fafc; }
+    button { padding: 0.65rem 1rem; border-radius: 6px; border: none; background: #0284c7; color: #fff; cursor: pointer; font-weight: 600; }
+    button:hover { background: #0369a1; }
+    button.sec { background: #1e293b; color: #cbd5e1; }
+    pre { background: #090d16; padding: 0.75rem; border-radius: 6px; overflow-x: auto; font-size: 0.85rem; margin: 0; }
+    .chat-log { background: #090d16; border-radius: 6px; padding: 0.75rem; height: 220px; overflow-y: auto; display: flex; flex-direction: column; gap: 0.6rem; margin-bottom: 0.75rem; font-size: 0.9rem; }
+    .msg-user { align-self: flex-end; background: #0284c7; color: #fff; padding: 0.5rem 0.85rem; border-radius: 8px 8px 0 8px; max-width: 80%; }
+    .msg-agent { align-self: flex-start; background: #1e293b; color: #e2e8f0; padding: 0.6rem 0.85rem; border-radius: 8px 8px 8px 0; max-width: 85%; border-left: 3px solid #38bdf8; }
+    .ctx-tag { display: block; margin-top: 0.4rem; font-size: 0.78rem; color: #94a3b8; font-family: monospace; }
   </style>
 </head>
 <body>
-  <h1>MCOREAI.DEV <span class="badge">CIA-STRICT ´ QUIC HTTP/3</span></h1>
+  <div class="header">
+    <h1>MCOREAI.DEV <span class="badge">CIA-STRICT · QUIC HTTP/3</span></h1>
+    <button class="sec" onclick="refresh()">Refresh Telemetry</button>
+  </div>
+
   <div class="grid">
+    <div class="card wide">
+      <h2>Koog RAG Agent Chat (mcoreai-koog-01)</h2>
+      <div id="chatLog" class="chat-log">
+        <div class="msg-agent">
+          <strong>mcoreai-koog-01:</strong> Connected to sovereign pgvector HNSW memory & MCP mesh. Ask a question in English or Bengali (bn-BD).
+        </div>
+      </div>
+      <div class="row">
+        <input id="chatInput" placeholder="Ask mcoreai-koog-01 (e.g., Summarize our QUIC routing status)..." onkeydown="if(event.key==='Enter') sendChat()" />
+        <button onclick="sendChat()">Send Prompt</button>
+      </div>
+    </div>
+
     <div class="card">
       <h2>Verified Edge Models (.pte)</h2>
       <pre id="health">Loading...</pre>
     </div>
+
     <div class="card">
       <h2>MCP Agent Mesh Tools</h2>
       <pre id="tools">Loading...</pre>
     </div>
+
     <div class="card">
-      <h2>Semantic Vector Memory (pgvector HNSW)</h2>
-      <input id="memInput" placeholder="Store or search agent memory..." style="width: 65%;" />
-      <button onclick="storeMem()">Store</button>
-      <button onclick="searchMem()">Search</button>
+      <h2>Semantic Vector Memory (pgvector + Qdrant)</h2>
+      <div class="row">
+        <input id="memInput" placeholder="Store or search vector memory..." />
+        <button onclick="storeMem()">Store</button>
+        <button class="sec" onclick="searchMem()">Search</button>
+      </div>
       <pre id="memOut">Ready.</pre>
     </div>
   </div>
+
   <script>
     async function refresh() {
       document.getElementById("health").textContent = JSON.stringify(await (await fetch("/health")).json(), null, 2);
       document.getElementById("tools").textContent = JSON.stringify(await (await fetch("/mcp/tools")).json(), null, 2);
     }
+
+    async function sendChat() {
+      const input = document.getElementById("chatInput");
+      const log = document.getElementById("chatLog");
+      const prompt = input.value.trim();
+      if (!prompt) return;
+
+      log.innerHTML += `<div class="msg-user">${prompt.replace(/</g, "&lt;")}</div>`;
+      input.value = "";
+      log.scrollTop = log.scrollHeight;
+
+      try {
+        const res = await fetch("/v1/agent/chat", { method: "POST", body: prompt });
+        const data = await res.json();
+        const ctx = data.retrievedContext ? data.retrievedContext : "No matching vector memories yet.";
+        log.innerHTML += `<div class="msg-agent">
+          <strong>${data.agent} (${data.mcpToolsActive} MCP tools active):</strong><br/>
+          Retrieved sovereign context for <em>"${data.prompt.replace(/</g, "&lt;")}"</em>:
+          <span class="ctx-tag">[pgvector HNSW]: ${ctx.replace(/</g, "&lt;")}</span>
+        </div>`;
+      } catch (err) {
+        log.innerHTML += `<div class="msg-agent">Error reaching /v1/agent/chat: ${err}</div>`;
+      }
+      log.scrollTop = log.scrollHeight;
+    }
+
     async function storeMem() {
       const val = document.getElementById("memInput").value;
       const res = await fetch("/v1/memory/store", { method: "POST", body: val });
       document.getElementById("memOut").textContent = JSON.stringify(await res.json(), null, 2);
     }
+
     async function searchMem() {
       const val = document.getElementById("memInput").value;
       const res = await fetch("/v1/memory/search", { method: "POST", body: val });
       document.getElementById("memOut").textContent = JSON.stringify(await res.json(), null, 2);
     }
+
     refresh();
   </script>
 </body>
